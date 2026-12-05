@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Portal Dev</title>
+<style>
+  :root { --bg:#0d0f14; --panel:#161a22; --line:#262c38; --text:#e8ebf2; --dim:#8a93a6; --accent:#6c8cff; --bad:#ff6b6b; --ok:#4cd38a; --warn:#ffb547; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:14px; }
+  .wrap { max-width:1100px; margin:0 auto; padding:24px 16px; }
+  .screen { display:none; } .screen.on { display:block; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
+  .login { max-width:380px; margin:12vh auto 0; }
+  h1 { margin:0 0 4px; font-size:22px; } h2 { margin:0 0 12px; font-size:16px; }
+  .dim { color:var(--dim); }
+  input { background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 11px; font-size:14px; width:100%; }
+  input.small { width:80px; padding:6px 8px; }
+  button { background:var(--line); color:var(--text); border:0; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; white-space:nowrap; }
+  button.primary { background:var(--accent); color:#fff; font-weight:600; }
+  button.danger { background:#4a2228; color:#ffb3b3; }
+  label { display:block; margin:10px 0 4px; color:var(--dim); }
+  .err { color:var(--bad); min-height:1.2em; margin:10px 0 0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:10px; flex-wrap:wrap; }
+  .tablewrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--dim); font-weight:500; font-size:12px; text-transform:uppercase; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:var(--line); }
+  .pill.active { background:#173b2a; color:var(--ok); } .pill.limited { background:#3b2e14; color:var(--warn); }
+  .pill.banned, .pill.kicked { background:#4a2228; color:#ffb3b3; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--dim); margin-right:6px; }
+  .dot.on { background:var(--ok); }
+  .actions { display:flex; gap:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- First time: create password -->
+  <section id="setup" class="screen box login">
+    <h1>Create dev password</h1>
+    <p class="dim">Enter the setup code printed in your server's console when it started, then choose your password. Only one password can ever be created this way.</p>
+    <form id="setupForm">
+      <label>Setup code</label><input id="setupCode" autocomplete="off">
+      <label>New password (8+ characters)</label><input id="setupPw" type="password" autocomplete="new-password">
+      <p></p><button class="primary">Create password</button>
+      <p id="setupErr" class="err"></p>
+    </form>
+  </section>
+
+  <!-- Log in -->
+  <section id="login" class="screen box login">
+    <h1>Dev login</h1>
+    <form id="loginForm">
+      <label>Password</label><input id="loginPw" type="password" autocomplete="current-password" autofocus>
+      <p></p><button class="primary">Log in</button>
+      <p id="loginErr" class="err"></p>
+    </form>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="dash" class="screen">
+    <div class="head">
+      <div><h1>Portal dev</h1><span class="dim" id="summary"></span></div>
+      <div class="row"><button id="pwBtn">Change password</button><button id="logoutBtn">Log out</button></div>
+    </div>
+
+    <div class="box">
+      <h2>People using the proxy</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Name</th><th>Status</th><th>IP</th><th>Time</th><th>Data</th><th>Limit (MB / min)</th><th></th></tr></thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+      <p class="dim" id="noUsers">Nobody is on right now.</p>
+    </div>
+
+    <div class="box">
+      <h2>Default limits for everyone</h2>
+      <p class="dim">0 = unlimited. A limit you set on one person overrides this.</p>
+      <div class="row">
+        <span>Data</span><input class="small" id="defMB" type="number" min="0"><span class="dim">MB</span>
+        <span>Time</span><input class="small" id="defMin" type="number" min="0"><span class="dim">minutes</span>
+        <button class="primary" id="defSave">Save</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>Bans</h2>
+      <div class="row" style="margin-bottom:12px">
+        <input id="banName" placeholder="Ban a name (even if they're not on now)" style="max-width:320px">
+        <button class="danger" id="banNameBtn">Ban name</button>
+      </div>
+      <div class="tablewrap"><table><tbody id="banRows"></tbody></table></div>
+      <p class="dim" id="noBans">No one is banned.</p>
+    </div>
+
+    <div class="box screen" id="pwBox">
+      <h2>Change password</h2>
+      <label>Current password</label><input id="pwCur" type="password">
+      <label>New password</label><input id="pwNew" type="password">
+      <p></p><button class="primary" id="pwSave">Save</button>
+      <p id="pwErr" class="err"></p>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (id) => ["setup", "login", "dash"].forEach((s) => $(s).classList.toggle("on", s === id));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+async function api(url, body) {
+  const r = await fetch(url, body ? { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { show("login"); }
+  return { ok:r.ok, ...j };
+}
+
+async function start() {
+  const s = await api("/api/dev/status");
+  if (!s.hasPassword) return show("setup");
+  if (!s.loggedIn) return show("login");
+  show("dash"); refresh();
+}
+
+$("setupForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api("/api/dev/setup", { code:$("setupCode").value.trim(), password:$("setupPw").value });
+  r.ok ? start() : ($("setupErr").textContent = r.error);
+};
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api("/api/dev/login", { password:$("loginPw").value });
+  r.ok ? start() : ($("loginErr").textContent = r.error);
+};
+$("logoutBtn").onclick = async () => { await api("/api/dev/logout", {}); show("login"); };
+$("pwBtn").onclick = () => $("pwBox").classList.toggle("on");
+$("pwSave").onclick = async () => {
+  const r = await api("/api/dev/password", { current:$("pwCur").value, next:$("pwNew").value });
+  $("pwErr").textContent = r.ok ? "Password changed." : r.error;
+  if (r.ok) { $("pwCur").value = $("pwNew").value = ""; }
+};
+
+let editing = false; // don't redraw the table while you're typing a limit
+document.addEventListener("focusin", (e) => { if (e.target.closest("#userRows")) editing = true; });
+document.addEventListener("focusout", (e) => { if (e.target.closest("#userRows")) editing = false; });
+
+async function refresh() {
+  if (!$("dash").classList.contains("on")) return;
+  const d = await api("/api/dev/users");
+  if (!d.ok) return;
+  const online = d.users.filter((u) => u.online && u.status === "active").length;
+  $("summary").textContent = `${online} online · ${d.users.length} total sessions`;
+
+  if (document.activeElement !== $("defMB") && document.activeElement !== $("defMin")) {
+    $("defMB").value = d.defaults.limitMB; $("defMin").value = d.defaults.limitMinutes;
+  }
+
+  if (!editing) {
+    $("noUsers").style.display = d.users.length ? "none" : "";
+    $("userRows").innerHTML = d.users.map((u) => `
+      <tr data-id="${esc(u.id)}">
+        <td><span class="dot ${u.online ? "on" : ""}"></span><b>${esc(u.name)}</b></td>
+        <td><span class="pill ${esc(u.status)}">${esc(u.status)}</span></td>
+        <td class="dim">${esc(u.ip)}</td>
+        <td>${u.minutes} min</td>
+        <td>${u.mb} MB</td>
+        <td><div class="row">
+          <input class="small lmb" type="number" min="0" placeholder="default" value="${u.limitMB ?? ""}">
+          <input class="small lmin" type="number" min="0" placeholder="default" value="${u.limitMinutes ?? ""}">
+          <button data-act="limit">Set</button></div></td>
+        <td><div class="actions">
+          <button data-act="kick">Kick</button>
+          <button class="danger" data-act="ban">Ban</button>
+          <button data-act="remove" title="Delete this session from the list">✕</button></div></td>
+      </tr>`).join("");
+  }
+
+  $("noBans").style.display = d.bans.length ? "none" : "";
+  $("banRows").innerHTML = d.bans.map((b, i) => `
+    <tr><td><b>${esc(b.name || "—")}</b></td><td class="dim">${esc(b.ip || "any IP")}</td>
+    <td class="dim">${esc(new Date(b.date).toLocaleString())}</td>
+    <td><button data-unban="${i}">Unban</button></td></tr>`).join("");
+}
+
+$("userRows").onclick = async (e) => {
+  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const tr = btn.closest("tr"), id = tr.dataset.id, name = tr.querySelector("b").textContent, act = btn.dataset.act;
+  if (act === "ban" && !confirm(`Ban ${name}? This bans their name and IP.`)) return;
+  if (act === "limit") await api("/api/dev/limit", { id, limitMB:tr.querySelector(".lmb").value, limitMinutes:tr.querySelector(".lmin").value });
+  else await api("/api/dev/" + act, { id });
+  editing = false; refresh();
+};
+$("banRows").onclick = async (e) => {
+  const i = e.target.dataset.unban; if (i == null) return;
+  await api("/api/dev/unban", { index:i }); refresh();
+};
+$("banNameBtn").onclick = async () => {
+  const name = $("banName").value.trim(); if (!name) return;
+  await api("/api/dev/ban", { name }); $("banName").value = ""; refresh();
+};
+$("defSave").onclick = async () => { await api("/api/dev/defaults", { limitMB:$("defMB").value, limitMinutes:$("defMin").value }); refresh(); };
+
+start();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

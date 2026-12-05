@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal</title>
+<style>
+  :root { --bg:#0d0f14; --panel:#161a22; --line:#262c38; --text:#e8ebf2; --dim:#8a93a6; --accent:#6c8cff; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .screen { display:none; min-height:100%; }
+  .screen.on { display:flex; }
+  .center { flex-direction:column; align-items:center; justify-content:center; padding:24px 16px; gap:18px; }
+  h1 { margin:0; font-size:44px; letter-spacing:-1px; font-weight:700; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--dim); margin:0; }
+  form.bar { display:flex; width:min(620px, 100%); background:var(--panel); border:1px solid var(--line);
+    border-radius:999px; overflow:hidden; }
+  form.bar:focus-within { border-color:var(--accent); }
+  form.bar input { flex:1; min-width:0; background:none; border:0; color:var(--text); font-size:17px; padding:14px 20px; outline:none; }
+  form.bar button { background:var(--accent); color:#fff; border:0; padding:0 22px; font-size:15px; font-weight:600; cursor:pointer; }
+  .err { color:var(--bad); min-height:1.2em; margin:0; font-size:14px; }
+  .recs-title { color:var(--dim); font-size:13px; text-transform:uppercase; letter-spacing:1px; margin:10px 0 0; }
+  .recs { display:grid; grid-template-columns:repeat(3, minmax(0, 170px)); gap:12px; }
+  .rec { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 12px; cursor:pointer;
+    color:var(--text); font-size:15px; font-weight:600; text-align:center; transition:transform .12s, border-color .12s; }
+  .rec:hover { transform:translateY(-2px); border-color:var(--accent); }
+  .rec small { display:block; color:var(--dim); font-weight:400; font-size:12px; margin-top:4px; }
+  @media (max-width:560px) { .recs { grid-template-columns:1fr; width:100%; } h1 { font-size:34px; } }
+  .who { position:fixed; top:14px; right:16px; color:var(--dim); font-size:14px; }
+  .who a { color:var(--dim); margin-left:8px; cursor:pointer; text-decoration:underline; }
+
+  #browse { flex-direction:column; height:100vh; }
+  .top { display:flex; gap:8px; align-items:center; padding:8px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .top button { background:var(--line); color:var(--text); border:0; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:14px; }
+  .top form.bar { width:auto; flex:1; border-radius:8px; }
+  .top form.bar input { padding:8px 12px; font-size:14px; }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+
+  #blocked { flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:16px; }
+  #blocked h2 { margin:0; }
+</style>
+</head>
+<body>
+
+<!-- 1. Enter your name -->
+<section id="gate" class="screen center">
+  <h1>Por<span>tal</span></h1>
+  <p class="sub">Type your name to get in.</p>
+  <form id="nameForm" class="bar">
+    <input id="nameInput" maxlength="24" placeholder="Your name" autocomplete="off" autofocus>
+    <button>Enter</button>
+  </form>
+  <p id="nameErr" class="err"></p>
+</section>
+
+<!-- 2. Home: search + recommended sites -->
+<section id="home" class="screen center">
+  <div class="who">Hi, <b id="whoName"></b><a id="leaveBtn">Leave</a></div>
+  <h1>Por<span>tal</span></h1>
+  <form id="searchForm" class="bar">
+    <input id="searchInput" placeholder="Search Google or type a website" autocomplete="off">
+    <button>Go</button>
+  </form>
+  <p id="searchErr" class="err"></p>
+  <p class="recs-title">Recommended</p>
+  <div class="recs">
+    <div class="rec" data-url="https://luna.amazon.com/">Amazon Luna<small>luna.amazon.com</small></div>
+    <div class="rec" data-url="https://play.geforcenow.com/">GeForce Now<small>play.geforcenow.com</small></div>
+    <div class="rec" data-url="https://www.xbox.com/play">Xbox Cloud<small>xbox.com/play</small></div>
+  </div>
+</section>
+
+<!-- 3. Browsing a site -->
+<section id="browse" class="screen">
+  <div class="top">
+    <button id="homeBtn" title="Home">⌂ Home</button>
+    <button id="reloadBtn" title="Reload">↻</button>
+    <form id="topForm" class="bar"><input id="topInput" autocomplete="off"></form>
+    <button id="fullBtn" title="Fullscreen">⛶</button>
+  </div>
+  <iframe id="frame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; encrypted-media; microphone; camera; pointer-lock" allowfullscreen></iframe>
+</section>
+
+<!-- 4. Kicked / banned / out of time -->
+<section id="blocked" class="screen">
+  <h2 id="blockedTitle"></h2>
+  <p class="sub" id="blockedMsg"></p>
+</section>
+
+<script type="module">
+import { BareMuxConnection } from "/baremux/index.mjs";
+
+const $ = (id) => document.getElementById(id);
+const show = (id) => document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === id));
+const api = async (url, body) => {
+  const r = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  return { ok: r.ok, ...(await r.json().catch(() => ({}))) };
+};
+
+/* ---- proxy engine setup ---- */
+let ready = null;
+function setupProxy() {
+  if (ready) return ready;
+  ready = (async () => {
+    if (!("serviceWorker" in navigator)) throw new Error("This browser can't run the proxy (no service workers).");
+    if (location.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(location.hostname))
+      throw new Error("The proxy needs HTTPS to work (or open it at localhost).");
+    await navigator.serviceWorker.register("/sw.js", { scope: __uv$config.prefix });
+    await navigator.serviceWorker.ready;
+    const wispUrl = (location.protocol === "https:" ? "wss" : "ws") + "://" + location.host + "/wisp/";
+    const conn = new BareMuxConnection("/baremux/worker.js");
+    await conn.setTransport("/epoxy/index.mjs", [{ wisp: wispUrl }]);
+  })();
+  ready.catch(() => (ready = null));
+  return ready;
+}
+
+function toUrl(text) {
+  text = text.trim();
+  if (/^https?:\/\//i.test(text)) return text;
+  if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(text) && !text.includes(" ")) return "https://" + text;
+  return "https://www.google.com/search?q=" + encodeURIComponent(text);
+}
+
+async function go(text) {
+  if (!text.trim()) return;
+  $("searchErr").textContent = "";
+  try { await setupProxy(); }
+  catch (e) { $("searchErr").textContent = e.message; return; }
+  const url = toUrl(text);
+  $("topInput").value = url;
+  $("frame").src = __uv$config.prefix + __uv$config.encodeUrl(url);
+  show("browse");
+}
+
+// Keep the address bar in sync with what's showing in the frame.
+$("frame").addEventListener("load", () => {
+  try {
+    const p = $("frame").contentWindow.location.pathname;
+    if (p.startsWith(__uv$config.prefix)) $("topInput").value = __uv$config.decodeUrl(p.slice(__uv$config.prefix.length));
+  } catch {}
+});
+
+/* ---- screens ---- */
+$("nameForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api("/api/join", { name: $("nameInput").value });
+  if (!r.ok) return ($("nameErr").textContent = r.error || "Something went wrong.");
+  enterHome(r.name);
+};
+function enterHome(name) {
+  $("whoName").textContent = name;
+  show("home");
+  $("searchInput").focus();
+  setupProxy().catch((e) => ($("searchErr").textContent = e.message));
+}
+$("searchForm").onsubmit = (e) => { e.preventDefault(); go($("searchInput").value); };
+$("topForm").onsubmit = (e) => { e.preventDefault(); go($("topInput").value); };
+document.querySelectorAll(".rec").forEach((el) => (el.onclick = () => go(el.dataset.url)));
+$("homeBtn").onclick = () => { $("frame").src = "about:blank"; show("home"); };
+$("reloadBtn").onclick = () => $("frame").contentWindow?.location.reload();
+$("fullBtn").onclick = () => $("frame").requestFullscreen?.();
+$("leaveBtn").onclick = async () => { await api("/api/leave", {}); location.reload(); };
+
+/* ---- check in with the server: shows the kick/ban/limit screen right away ---- */
+const MESSAGES = {
+  kicked:  ["You were kicked", "The owner removed you. Reload to join again."],
+  banned:  ["You are banned", "You can't use this site anymore."],
+  limited: ["Usage limit reached", "You've used up your allowed time or data."],
+  removed: ["Session ended", "Reload the page to join again."],
+};
+async function check() {
+  const r = await api("/api/me");
+  if (MESSAGES[r.status]) {
+    $("frame").src = "about:blank";
+    [$("blockedTitle").textContent, $("blockedMsg").textContent] = MESSAGES[r.status];
+    show("blocked");
+    return r.status;
+  }
+  if (r.status === "none" && !$("gate").classList.contains("on")) {
+    if (document.querySelector(".screen.on")?.id !== "blocked") { $("frame").src = "about:blank"; show("gate"); }
+  }
+  return r;
+}
+const first = await check();
+if (first.status === "active") enterHome(first.name);
+else if (first.status === "none") show("gate");
+setInterval(check, 5000);
+</script>
+<script src="/uv/uv.bundle.js"></script>
+<script src="/uv/uv.config.js"></script>
+</body>
+</html>
